@@ -20,8 +20,15 @@ function AppRoutes() {
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
 
-      {/* Public map view */}
-      <Route path="/map/*" element={<MapPage />} />
+      {/* Protected map view */}
+      <Route
+        path="/map/*"
+        element={
+          <ProtectedRoute>
+            <MapPage />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Admin manage route — protected */}
       <Route

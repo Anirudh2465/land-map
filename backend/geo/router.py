@@ -23,6 +23,7 @@ class GeoNodeOut(BaseModel):
     iso_code: Optional[str] = None
     parent_id: Optional[UUID] = None
     plot_count: int = 0
+    total_area_acres: float = 0.0
 
     class Config:
         from_attributes = True
@@ -94,8 +95,25 @@ def get_plot_count(db: Session, node: GeoNode) -> int:
     return 0
 
 
-def _attach_plot_counts(db: Session, nodes: List[GeoNode]) -> None:
-    """Populate plot_count for a list of GeoNodes in 2 lightweight queries."""
+_ACRE_FACTORS = {
+    "acres": 1.0,
+    "acre": 1.0,
+    "sqm": 0.000247105381,
+    "sqft": 1.0 / 43560.0,
+    "hectares": 2.47105381,
+    "hectare": 2.47105381,
+}
+
+
+def _to_acres(area_value, area_unit: Optional[str]) -> float:
+    if area_value is None:
+        return 0.0
+    factor = _ACRE_FACTORS.get((area_unit or "sqm").strip().lower(), 0.000247105381)
+    return float(area_value) * factor
+
+
+def _attach_plot_stats(db: Session, nodes: List[GeoNode]) -> None:
+    """Populate plot_count and total_area_acres for a list of GeoNodes in 2 lightweight queries."""
     if not nodes:
         return
     all_geo = db.query(GeoNode.id, GeoNode.parent_id).all()
@@ -104,33 +122,42 @@ def _attach_plot_counts(db: Session, nodes: List[GeoNode]) -> None:
         if pid is not None:
             children_map.setdefault(pid, []).append(gid)
 
-    direct_counts = dict(
-        db.query(Plot.geo_node_id, func.count(Plot.id))
+    direct_counts: dict[UUID, int] = {}
+    direct_acres: dict[UUID, float] = {}
+    active_plots = (
+        db.query(Plot.geo_node_id, Plot.area_value, Plot.area_unit)
         .filter(Plot.status == "ACTIVE")
-        .group_by(Plot.geo_node_id)
         .all()
     )
+    for g_id, area_val, area_unit in active_plots:
+        direct_counts[g_id] = direct_counts.get(g_id, 0) + 1
+        direct_acres[g_id] = direct_acres.get(g_id, 0.0) + _to_acres(area_val, area_unit)
 
-    memo: dict[UUID, int] = {}
+    memo: dict[UUID, tuple[int, float]] = {}
 
-    def count_subtree(node_id: UUID) -> int:
+    def stats_subtree(node_id: UUID) -> tuple[int, float]:
         if node_id in memo:
             return memo[node_id]
-        total = direct_counts.get(node_id, 0)
+        total_count = direct_counts.get(node_id, 0)
+        total_acres = direct_acres.get(node_id, 0.0)
         for child_id in children_map.get(node_id, ()):
-            total += count_subtree(child_id)
-        memo[node_id] = total
-        return total
+            c_cnt, c_acr = stats_subtree(child_id)
+            total_count += c_cnt
+            total_acres += c_acr
+        memo[node_id] = (total_count, total_acres)
+        return memo[node_id]
 
     for n in nodes:
-        n.plot_count = count_subtree(n.id)
+        cnt, acr = stats_subtree(n.id)
+        n.plot_count = cnt
+        n.total_area_acres = round(acr, 2)
 
 
 @router.get("/countries", response_model=List[GeoNodeOut])
 def list_countries(db: Session = Depends(get_db)):
     """List all top-level country GeoNodes."""
     nodes = db.query(GeoNode).filter(GeoNode.level == "COUNTRY").all()
-    _attach_plot_counts(db, nodes)
+    _attach_plot_stats(db, nodes)
     return nodes
 
 
@@ -145,7 +172,7 @@ def list_children(node_id: UUID, db: Session = Depends(get_db)):
         children.sort(key=lambda c: (0 if c.name == 'Tamil Nadu' else 1, c.name))
     elif node.level == 'STATE' and node.name == 'Tamil Nadu':
         children.sort(key=lambda c: (0 if c.name == 'Coimbatore' else 1, c.name))
-    _attach_plot_counts(db, children)
+    _attach_plot_stats(db, children)
     return children
 
 
@@ -369,7 +396,7 @@ def get_node_by_name(level: str, name: str, parent_id: Optional[UUID] = None, db
     node = query.first()
     if not node:
         raise HTTPException(status_code=404, detail=f"GeoNode {level}/{name} not found")
-    node.plot_count = get_plot_count(db, node)
+    _attach_plot_stats(db, [node])
     return node
 
 
@@ -382,12 +409,12 @@ def get_node_hierarchy(node_id: UUID, db: Session = Depends(get_db)):
     chain = []
     curr = node
     while curr:
-        curr.plot_count = get_plot_count(db, curr)
         chain.append(curr)
         if not curr.parent_id:
             break
         curr = db.query(GeoNode).filter(GeoNode.id == curr.parent_id).first()
     chain.reverse()
+    _attach_plot_stats(db, chain)
     return chain
 
 
@@ -397,6 +424,6 @@ def get_node(node_id: UUID, db: Session = Depends(get_db)):
     node = db.query(GeoNode).filter(GeoNode.id == node_id).first()
     if not node:
         raise HTTPException(status_code=404, detail="GeoNode not found")
-    node.plot_count = get_plot_count(db, node)
+    _attach_plot_stats(db, [node])
     return node
 

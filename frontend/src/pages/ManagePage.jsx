@@ -49,7 +49,7 @@ const DOC_TITLES = {
   BUILDING_PERMIT: 'Building Permit Letter',
   PROPERTY_TAX: 'Property Tax',
   AERIAL_PHOTO: 'Aerial / Field Photos',
-  DISPUTE_DETAILS: 'Dispute Details',
+  DISPUTE_DETAILS: 'Miscellaneous Information',
   ADANGAL: 'Adangal',
   A_REGISTER: 'A-Register',
   APPROVED_PLAN: 'Approved Industry / Residential Plan',
@@ -160,7 +160,7 @@ export default function ManagePage() {
     lat: '',
     lon: '',
     area: '',
-    unit: 'sqm'
+    unit: 'acres'
   })
   const [isEditingSpatial, setIsEditingSpatial] = useState(false)
   const [extractingKml, setExtractingKml] = useState(false)
@@ -433,7 +433,7 @@ export default function ManagePage() {
     setDeletingDocId(null)
     setForm({ land_id: '', land_name: '', landmark: '', plot_type: '', address: '', year_of_registration: '', owner_name: '' })
     setKmlFile(null)
-    setSpatialData({ lat: '', lon: '', area: '', unit: 'sqm' })
+    setSpatialData({ lat: '', lon: '', area: '', unit: 'acres' })
     setIsEditingSpatial(false)
     setExtractingKml(false)
     setFmbFile(null)
@@ -472,8 +472,10 @@ export default function ManagePage() {
     setSpatialData({
       lat: plot.lat !== undefined && plot.lat !== null ? plot.lat.toString() : '',
       lon: plot.lon !== undefined && plot.lon !== null ? plot.lon.toString() : '',
-      area: plot.area_value !== undefined && plot.area_value !== null ? plot.area_value.toString() : '',
-      unit: plot.area_unit || 'sqm'
+      area: plot.area_value !== undefined && plot.area_value !== null
+        ? convertArea(plot.area_value, plot.area_unit || 'sqm', 'acres')
+        : '',
+      unit: 'acres'
     })
     setExistingDocs(plot.documents || [])
     setShowForm(true)
@@ -1226,7 +1228,7 @@ export default function ManagePage() {
                     <td style={{ padding: '0.9rem 1.25rem', fontWeight: '600', color: '#0f172a' }}>{plot.property_name || '—'}</td>
                     <td style={{ padding: '0.9rem 1.25rem', color: '#475569', fontWeight: '500' }}>
                       {plot.area_value
-                        ? `${Number(plot.area_value).toLocaleString()} ${plot.area_unit}`
+                        ? `${Number(convertArea(plot.area_value, plot.area_unit || 'sqm', 'acres')).toLocaleString()} Acres`
                         : '—'}
                     </td>
                     <td style={{ padding: '0.9rem 1.25rem', color: '#64748b', fontSize: '0.85rem', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1307,9 +1309,22 @@ export default function ManagePage() {
                           <input className="form-input" placeholder="e.g. John Doe" value={form.owner_name} onChange={e => handleFormChange('owner_name', e.target.value)} />
                         </div>
                       </div>
-                      <div className="form-group">
-                        <label className="form-label">Type</label>
-                        <input className="form-input" placeholder="e.g. Plot area with building" value={form.plot_type} onChange={e => handleFormChange('plot_type', e.target.value)} />
+                      <div className="form-grid-2">
+                        <div className="form-group">
+                          <label className="form-label">Type</label>
+                          <input className="form-input" placeholder="e.g. Plot area with building" value={form.plot_type} onChange={e => handleFormChange('plot_type', e.target.value)} />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label">Area (Acres)</label>
+                          <input
+                            type="number"
+                            step="any"
+                            className="form-input"
+                            placeholder="e.g. 10.25"
+                            value={spatialData.unit === 'acres' ? spatialData.area : convertArea(spatialData.area, spatialData.unit, 'acres')}
+                            onChange={e => setSpatialData(s => ({ ...s, area: e.target.value, unit: 'acres' }))}
+                          />
+                        </div>
                       </div>
                       <div className="form-group">
                         <label className="form-label">Address</label>
@@ -1410,12 +1425,11 @@ export default function ManagePage() {
                             <input
                               type="number"
                               step="any"
-                              className={`form-input ${!isEditingSpatial ? 'form-input-disabled' : ''}`}
+                              className="form-input"
                               style={{ flex: 1 }}
                               placeholder={extractingKml ? 'Extracting area...' : 'Calculated Area'}
                               value={spatialData.area}
                               onChange={e => setSpatialData(s => ({ ...s, area: e.target.value }))}
-                              disabled={!isEditingSpatial}
                             />
                             <select
                               className="form-input"
@@ -1476,7 +1490,7 @@ export default function ManagePage() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                               <FileField label="Property Tax" accept=".pdf" onChange={setPropertyTaxFile} files={propertyTaxFile} />
                               <FileField label="Aerial/Field Photos" accept=".pdf" onChange={setAerialPhotoFile} files={aerialPhotoFile} />
-                              <FileField label="Dispute Details" accept=".pdf" onChange={setDisputeDetailsFile} files={disputeDetailsFile} />
+                              <FileField label="Miscellaneous Information (.zip)" accept=".zip,.rar,.7z" onChange={setDisputeDetailsFile} files={disputeDetailsFile} />
                               <FileField label="Approved Industry / Residential Plan" accept=".pdf" onChange={setApprovedPlanFile} files={approvedPlanFile} />
                             </div>
                           </div>
