@@ -29,7 +29,7 @@ L.Icon.Default.mergeOptions({
 })
 import { getPlots, getPlot, getPlotKmlUrl } from '../api/plots'
 import { getDocumentUrl } from '../api/documents'
-import { getNodeByName, getCountries, getChildren, getNode } from '../api/geo'
+import { getNodeByName, getCountries, getChildren, getNode, getNodeHierarchy } from '../api/geo'
 import { geocodeAddress, getRoute, getNearbyPlaces } from '../api/routing'
 import { getCountryCenter, getStateCenter, getDistrictCenter, getTalukCenter } from '../data/tnCoordinates'
 import Header from '../components/Header'
@@ -93,7 +93,7 @@ const DOC_TITLES = {
   BUILDING_PERMIT_LETTER: 'Building Permit Letter',
   PROPERTY_TAX: 'Property Tax',
   AERIAL_PHOTO: 'Aerial / Field Photos',
-  DISPUTE_DETAILS: 'Dispute Details',
+  DISPUTE_DETAILS: 'Miscellaneous Information',
   ADANGAL: 'Adangal',
   A_REGISTER: 'A-Register',
   APPROVED_PLAN: 'Approved Industry / Residential Plan',
@@ -288,7 +288,7 @@ export default function MapPage() {
   // Floating Search & Side Panel Control States
   const [searchQuery, setSearchQuery] = useState('')
   const [isSearchOpen, setIsSearchOpen] = useState(false)
-  const [panelAreaUnit, setPanelAreaUnit] = useState('sqm')
+  const [panelAreaUnit, setPanelAreaUnit] = useState('acres')
   const [addressViewMode, setAddressViewMode] = useState('db')
   const [panelDocCategory, setPanelDocCategory] = useState('land_documents')
 
@@ -435,23 +435,16 @@ export default function MapPage() {
 
   useEffect(() => {
     if (mapInstanceRef.current) {
-      if (activePanelTab === 'directions') {
+      if (activePanelTab === 'directions_nearby') {
         if (routeLayerRef.current && !mapInstanceRef.current.hasLayer(routeLayerRef.current)) {
           routeLayerRef.current.addTo(mapInstanceRef.current)
-        }
-        if (nearbyLayerRef.current && mapInstanceRef.current.hasLayer(nearbyLayerRef.current)) {
-          nearbyLayerRef.current.removeFrom(mapInstanceRef.current)
-        }
-      } else if (activePanelTab === 'nearby') {
-        if (routeLayerRef.current && mapInstanceRef.current.hasLayer(routeLayerRef.current)) {
-          routeLayerRef.current.removeFrom(mapInstanceRef.current)
         }
         if (nearbyLayerRef.current && !mapInstanceRef.current.hasLayer(nearbyLayerRef.current)) {
           nearbyLayerRef.current.addTo(mapInstanceRef.current)
         }
       } else {
         if (routeLayerRef.current && mapInstanceRef.current.hasLayer(routeLayerRef.current)) {
-          routeLayerRef.current.removeFrom(mapInstanceRef.current)
+          routeLayerRef.current.removeLayer(routeLayerRef.current)
         }
         if (nearbyLayerRef.current && mapInstanceRef.current.hasLayer(nearbyLayerRef.current)) {
           nearbyLayerRef.current.removeFrom(mapInstanceRef.current)
@@ -487,7 +480,7 @@ export default function MapPage() {
     setDirFrom(placeName)
     setIsDirToPlot(false)
     setSelectedDestCoords({ lat: el.lat, lng: el.lon })
-    setActivePanelTab('directions')
+    setActivePanelTab('directions_nearby')
     
     handleFetchRoute({
       isDirToPlot: false,
@@ -947,7 +940,7 @@ export default function MapPage() {
     setActivePanelTab('details')
     clearRouteAndNearby()
     setAddressViewMode('db')
-    setPanelAreaUnit('sqm')
+    setPanelAreaUnit('acres')
     setPanelDocCategory('land_documents')
     setIsSearchOpen(false)
   }
@@ -988,15 +981,39 @@ export default function MapPage() {
       } else if (node?.level === 'VILLAGE') {
         setSelectedVillageNode(node)
         setSelectedVillage(node.name)
+        const chain = await getNodeHierarchy(node.id).catch(() => [])
+        const stateObj = chain.find(c => c.level === 'STATE')
+        const distObj = chain.find(c => c.level === 'DISTRICT')
+        const talukObj = chain.find(c => c.level === 'TALUK')
+        if (stateObj) {
+          setSelectedState(stateObj.name)
+          setSelectedStateNode(stateObj)
+        }
+        if (distObj) {
+          setSelectedDistrict(distObj.name)
+          setSelectedDistrictNode(distObj)
+        }
+        if (talukObj) {
+          setSelectedTaluk(talukObj.name)
+          setSelectedTalukNode(talukObj)
+          getChildren(talukObj.id).then(setVillagesList).catch(() => {})
+        }
         setCurrentStep('READY')
-        setIsBlurOverlayVisible(false)
+        setIsBlurOverlayVisible(true)
         getPlots(activeDistrictId)
           .then(loaded => {
             setPlots(loaded)
             if (map && loaded.length > 0) {
+              markProgrammaticZoom(1300)
               const pts = loaded.filter(p => p.lat != null && p.lon != null).map(p => [p.lat, p.lon])
               if (pts.length === 1) map.flyTo(pts[0], 16, { duration: 0.8 })
               else if (pts.length > 1) map.flyToBounds(L.latLngBounds(pts), { padding: [80, 80], maxZoom: 16, duration: 0.8 })
+            } else if (map && talukObj) {
+              const tCoords = getTalukCenter(distObj?.name, talukObj.name) || getDistrictCenter(distObj?.name)
+              if (tCoords) {
+                markProgrammaticZoom(1300)
+                map.flyTo(tCoords.center, 14, { duration: 0.8 })
+              }
             }
           })
           .catch(err => setError(err.response?.data?.detail || 'Failed to load parcels.'))
@@ -1781,8 +1798,9 @@ export default function MapPage() {
         : bounds.getCenter()
 
       // Lightweight pin marker for zoomed-out / clustered view
+      const acresStr = convertAreaValue(plot.area_value, plot.area_unit || 'sqm', 'acres')
       const pinMarker = L.marker(centerPos, { icon: pinIcon })
-      const tooltipText = `${plot.plot_number || 'Parcel'}${plot.property_name ? ` — ${plot.property_name}` : ''}`
+      const tooltipText = `${plot.property_name || plot.plot_number || 'Parcel'} (${acresStr} Acres)`
       pinMarker.bindTooltip(tooltipText, { direction: 'top', offset: [0, -26] })
       pinMarker.on('click', (e) => {
         if (e) L.DomEvent.stopPropagation(e)
@@ -1795,11 +1813,11 @@ export default function MapPage() {
         icon: L.divIcon({
           className: '',
           html: `<div class="parcel-label" data-plotid="${plot.id}">
-                   <span class="parcel-id">${plot.plot_number || ''}</span>
-                   <span class="parcel-name">${plot.property_name || ''}</span>
+                   <span class="parcel-id">${plot.property_name || 'Unnamed Parcel'}</span>
+                   <span class="parcel-name">${acresStr} Acres</span>
                  </div>`,
-          iconSize: [120, 40],
-          iconAnchor: [60, 20],
+          iconSize: [160, 40],
+          iconAnchor: [80, 20],
         }),
         interactive: false,
       })
@@ -2280,8 +2298,10 @@ export default function MapPage() {
                           handleSelectPlotFromList(plot)
                         }}
                       >
-                        <div className="search-item-id">{plot.plot_number || 'Parcel'}</div>
-                        <div className="search-item-name">{plot.property_name || 'Unnamed Parcel'}</div>
+                        <div className="search-item-id">{plot.property_name || 'Unnamed Parcel'}</div>
+                        <div className="search-item-name">
+                          {convertAreaValue(plot.area_value, plot.area_unit || 'sqm', 'acres')} Acres
+                        </div>
                       </div>
                     )
                   })}
@@ -2421,11 +2441,11 @@ export default function MapPage() {
               }}
             >
               <div>
-                <div style={{ fontWeight: '700', fontSize: '1.2rem', letterSpacing: '-0.01em', lineHeight: '1.2' }}>
-                  {selectedPlot.plot_number || 'Parcel'}
-                </div>
-                <div style={{ fontSize: '0.85rem', opacity: 0.9, marginTop: '4px', fontWeight: '500', color: '#eff6ff' }}>
+                <div style={{ fontWeight: '700', fontSize: '1.15rem', letterSpacing: '-0.01em', lineHeight: '1.25' }}>
                   {selectedPlot.property_name || 'Unnamed Parcel'}
+                </div>
+                <div style={{ fontSize: '0.85rem', opacity: 0.92, marginTop: '4px', fontWeight: '600', color: '#eff6ff' }}>
+                  {convertAreaValue(selectedPlot.area_value, selectedPlot.area_unit || 'sqm', 'acres')} Acres
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -2505,21 +2525,21 @@ export default function MapPage() {
             <div style={{ display: 'flex', borderBottom: '1px solid var(--color-border)', background: '#f8fafc' }}>
               <button 
                 onClick={() => setActivePanelTab('details')}
-                style={{ flex: 1, padding: '0.75rem', fontWeight: '600', fontSize: '0.85rem', color: activePanelTab === 'details' ? 'var(--color-primary)' : 'var(--color-text-muted)', borderBottom: activePanelTab === 'details' ? '2px solid var(--color-primary)' : '2px solid transparent', background: 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+                style={{ flex: 1, padding: '0.75rem 0.5rem', fontWeight: '600', fontSize: '0.82rem', color: activePanelTab === 'details' ? 'var(--color-primary)' : 'var(--color-text-muted)', borderBottom: activePanelTab === 'details' ? '2px solid var(--color-primary)' : '2px solid transparent', background: 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
               >
                 Details
               </button>
               <button 
-                onClick={() => setActivePanelTab('directions')}
-                style={{ flex: 1, padding: '0.75rem', fontWeight: '600', fontSize: '0.85rem', color: activePanelTab === 'directions' ? 'var(--color-primary)' : 'var(--color-text-muted)', borderBottom: activePanelTab === 'directions' ? '2px solid var(--color-primary)' : '2px solid transparent', background: 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+                onClick={() => setActivePanelTab('documents')}
+                style={{ flex: 1, padding: '0.75rem 0.5rem', fontWeight: '600', fontSize: '0.82rem', color: activePanelTab === 'documents' ? 'var(--color-primary)' : 'var(--color-text-muted)', borderBottom: activePanelTab === 'documents' ? '2px solid var(--color-primary)' : '2px solid transparent', background: 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
               >
-                Directions
+                Land Documents
               </button>
               <button 
-                onClick={() => setActivePanelTab('nearby')}
-                style={{ flex: 1, padding: '0.75rem', fontWeight: '600', fontSize: '0.85rem', color: activePanelTab === 'nearby' ? 'var(--color-primary)' : 'var(--color-text-muted)', borderBottom: activePanelTab === 'nearby' ? '2px solid var(--color-primary)' : '2px solid transparent', background: 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
+                onClick={() => setActivePanelTab('directions_nearby')}
+                style={{ flex: 1, padding: '0.75rem 0.5rem', fontWeight: '600', fontSize: '0.82rem', color: activePanelTab === 'directions_nearby' ? 'var(--color-primary)' : 'var(--color-text-muted)', borderBottom: activePanelTab === 'directions_nearby' ? '2px solid var(--color-primary)' : '2px solid transparent', background: 'transparent', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', transition: 'all 0.2s' }}
               >
-                Nearby
+                Directions &amp; Nearby
               </button>
             </div>
 
@@ -2633,15 +2653,15 @@ export default function MapPage() {
                   </div>
                 </div>
               </div>
+                </>
+              )}
 
-              {/* Thin Horizontal Divider Line */}
-              <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: '1.1rem 0' }} />
-
-              {/* Section 3: Documents */}
+              {/* SECTION 3: Land Documents */}
+              {activePanelTab === 'documents' && (
               <div>
                 <div style={{ marginBottom: '0.85rem' }}>
                   <label style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: '0.35rem' }}>
-                    Uploaded Documents
+                    Land Documents
                   </label>
                 </div>
 
@@ -2824,11 +2844,11 @@ export default function MapPage() {
                   </button>
                 </div>
               </div>
-                </>
               )}
 
-              {/* SECTION 4: Directions */}
-              {activePanelTab === 'directions' && (
+              {/* SECTION 4 & 5: Combined Directions & Nearby */}
+              {activePanelTab === 'directions_nearby' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <h3 style={{ fontSize: '0.9rem', fontWeight: '700', color: 'var(--color-text)', margin: 0 }}>Get Directions</h3>
@@ -2982,10 +3002,9 @@ export default function MapPage() {
                     </div>
                   )}
                 </div>
-              )}
 
-              {/* SECTION 5: Nearby Places */}
-              {activePanelTab === 'nearby' && (
+                <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: '0.25rem 0' }} />
+
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <h3 style={{ fontSize: '0.9rem', fontWeight: '700', color: 'var(--color-text)', margin: 0 }}>Explore Nearby</h3>
@@ -3087,6 +3106,7 @@ export default function MapPage() {
                        No {nearbyCategory.toLowerCase()}s found within {nearbyRadius >= 1000 ? nearbyRadius/1000 + 'km' : nearbyRadius + 'm'}.
                      </div>
                   )}
+                </div>
                 </div>
               )}
 
