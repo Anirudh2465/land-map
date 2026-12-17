@@ -203,7 +203,6 @@ export default function MapPage() {
   const [activeNode, setActiveNode] = useState(null)
   const [pdfModal, setPdfModal] = useState(null) // { url, docType }
   const [pdfLoading, setPdfLoading] = useState(false)
-  const [pinnedPos, setPinnedPos] = useState({ x: 0, y: 0, placement: 'top' })
   const [activeBasemap, setActiveBasemap] = useState('Satellite')
   const [isPinned, setIsPinned] = useState(false)
   const [floatingPos, setFloatingPos] = useState(() => ({
@@ -1092,20 +1091,7 @@ export default function MapPage() {
   // ── Pin / Unpin & Floating Card Controls ────────────────────────────
   const togglePin = (e) => {
     e?.stopPropagation()
-    if (isPinned) {
-      // Unpinning: capture current bounding rect of the card
-      if (panelRef.current) {
-        const rect = panelRef.current.getBoundingClientRect()
-        setFloatingPos({
-          x: Math.max(10, Math.min(window.innerWidth - 390, rect.left)),
-          y: Math.max(70, Math.min(window.innerHeight - 100, rect.top))
-        })
-      }
-      setIsPinned(false)
-    } else {
-      // Pinning back: snap directly above the plot
-      setIsPinned(true)
-    }
+    setIsPinned(prev => !prev)
   }
 
   const handleHeaderMouseDown = (e) => {
@@ -1146,94 +1132,6 @@ export default function MapPage() {
       window.removeEventListener('mouseup', handleMouseUp)
     }
   }, [isDragging, floatingPos])
-
-  // ── Pinned Card Position Tracking (Pure React, No Leaflet Popup) ────
-  useEffect(() => {
-    const map = mapInstanceRef.current
-    if (!map || !selectedPlot || !isPinned) return
-
-    const getCenterLatLng = () => {
-      if (selectedPlot.lat != null && selectedPlot.lon != null) {
-        return L.latLng(selectedPlot.lat, selectedPlot.lon)
-      }
-      if (selectedLayerRef.current?.layer) {
-        return selectedLayerRef.current.layer.getBounds().getCenter()
-      }
-      return null
-    }
-
-    const computeCoords = (pt) => {
-      const cardEl = panelRef.current
-      const cardWidth = cardEl ? cardEl.offsetWidth : 380
-      const cardHeight = cardEl ? cardEl.offsetHeight : 520
-      const mapSize = map.getSize()
-      const headerHeight = 70
-      const margin = 16
-
-      // Evaluate available headroom above parcel point
-      const spaceAbove = pt.y - headerHeight
-      const placement = spaceAbove < (cardHeight + 24) ? 'bottom' : 'top'
-
-      // Horizontal clamping: keep card inside [margin, mapSize.x - margin]
-      const halfW = cardWidth / 2
-      const clampedX = Math.round(Math.max(halfW + margin, Math.min(mapSize.x - halfW - margin, pt.x)))
-
-      // Vertical clamping based on placement
-      let clampedY = Math.round(pt.y)
-      if (placement === 'top') {
-        if (clampedY - cardHeight - 16 < headerHeight + margin) {
-          clampedY = headerHeight + margin + cardHeight + 16
-        }
-      } else {
-        if (clampedY + cardHeight + 16 > mapSize.y - margin) {
-          clampedY = mapSize.y - margin - cardHeight - 16
-        }
-      }
-
-      return { clampedX, clampedY, placement }
-    }
-
-    const updatePinnedPos = () => {
-      const latlng = getCenterLatLng()
-      if (!latlng) return
-      const pt = map.latLngToContainerPoint(latlng)
-      const { clampedX, clampedY, placement } = computeCoords(pt)
-      if (panelRef.current) {
-        panelRef.current.style.transition = 'none'
-        panelRef.current.style.left = `${clampedX}px`
-        panelRef.current.style.top = `${clampedY}px`
-      }
-      setPinnedPos({ x: clampedX, y: clampedY, placement })
-    }
-
-    const handleZoomAnim = (e) => {
-      const latlng = getCenterLatLng()
-      if (!latlng || !panelRef.current) return
-      const newLayerPoint = map._latLngToNewLayerPoint(latlng, e.zoom, e.center)
-      const pt = map.layerPointToContainerPoint(newLayerPoint)
-      const { clampedX, clampedY, placement } = computeCoords(pt)
-
-      panelRef.current.style.transition = 'left 0.25s cubic-bezier(0,0,0.25,1), top 0.25s cubic-bezier(0,0,0.25,1)'
-      panelRef.current.style.left = `${clampedX}px`
-      panelRef.current.style.top = `${clampedY}px`
-      setPinnedPos({ x: clampedX, y: clampedY, placement })
-    }
-
-    updatePinnedPos()
-    map.on('move zoom zoomend viewreset', updatePinnedPos)
-    map.on('zoomanim', handleZoomAnim)
-    window.addEventListener('resize', updatePinnedPos)
-
-    const panelEl = panelRef.current
-    return () => {
-      map.off('move zoom zoomend viewreset', updatePinnedPos)
-      map.off('zoomanim', handleZoomAnim)
-      window.removeEventListener('resize', updatePinnedPos)
-      if (panelEl) {
-        panelEl.style.transition = 'none'
-      }
-    }
-  }, [selectedPlot, isPinned])
 
   // ── Sync Parcel Center Label Visibility with Selected Plot ─────────
   useEffect(() => {
@@ -2015,7 +1913,6 @@ export default function MapPage() {
     selectedPlotRef.current = null
     setSelectedPlot(null)
     setIsPinned(false)
-    setPinnedPos({ x: 0, y: 0, placement: 'top' })
     clearRouteAndNearby()
     if (selectedLayerRef.current) {
       selectedLayerRef.current.layer.setStyle(PARCEL_STYLE)
@@ -2401,21 +2298,12 @@ export default function MapPage() {
           </div>
         )}
 
-        {/* Left Side Info Panel rendered directly (Pinned directly above plot, or Floating when Unpinned) */}
+        {/* Parcel Info Panel (Floating when Unpinned, Locked at current position when Pinned) */}
         {selectedPlot && (
           <div 
             ref={panelRef}
-            className={`left-info-panel ${isPinned ? 'pinned-plot-card' : 'unpinned-floating-card'}`}
-            style={isPinned ? {
-              position: 'absolute',
-              left: `${pinnedPos.x}px`,
-              top: `${pinnedPos.y}px`,
-              transform: pinnedPos.placement === 'bottom'
-                ? 'translate(-50%, 16px)'
-                : 'translate(-50%, -100%) translateY(-16px)',
-              zIndex: 1000,
-              pointerEvents: 'auto',
-            } : {
+            className="left-info-panel unpinned-floating-card"
+            style={{
               position: 'fixed',
               left: `${floatingPos.x}px`,
               top: `${floatingPos.y}px`,
@@ -2452,7 +2340,7 @@ export default function MapPage() {
                 <button
                   type="button"
                   onClick={togglePin}
-                  title={isPinned ? "Unpin card to drag freely across screen" : "Pin card to plot"}
+                  title={isPinned ? "Unpin card to drag freely across screen" : "Pin card in current position"}
                   style={{
                     background: isPinned ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.38)',
                     border: 'none',
