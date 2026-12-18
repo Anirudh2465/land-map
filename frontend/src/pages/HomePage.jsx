@@ -165,32 +165,54 @@ export default function HomePage() {
   const selectedOverseas = overseasCountries.find((c) => c.id === selectedOverseasId)
 
   return (
-    <div className="home-page-container">
+    <div className={`home-page-container ${!user ? 'login-mode' : ''}`}>
       {/* Background image layer with blur and darkening */}
       <div className="home-bg-layer" />
 
       {/* Header */}
       <Header />
 
-      {/* Colorful Top Hero Band */}
-      <section className="home-hero-band">
-        <div className="home-hero-band-inner">
-          <img
-            src="/logo.png"
-            alt="LMS Logo"
-            className="home-hero-logo"
-          />
-          <h1 className="home-hero-title">
-            Lakshmi Machine Works (LMW) - Land Management System
-          </h1>
-          <p className="home-hero-subtitle">
-            Spatial Parcel Registry &amp; GIS Analytics Portal
-          </p>
-        </div>
-      </section>
+      {/* LMW Branded Top Band (Login Page Only) */}
+      {!user && (
+        <section className="lmw-login-band">
+          <div className="lmw-login-band-inner">
+            <img
+              src="/logo.png"
+              alt="LMW Logo"
+              className="lmw-login-logo"
+            />
+            <h1 className="lmw-login-title">
+              Lakshmi Machine Works - Land Management System
+            </h1>
+            <p className="lmw-login-subtitle">
+              Spatial Parcel Registry &amp; GIS Analytics Portal
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* Content Area */}
       <div className="home-content-wrapper">
+        {user && (
+          <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
+            <img
+              src="/logo.png"
+              alt="LMS Logo"
+              style={{
+                height: '72px',
+                width: 'auto',
+                marginBottom: '0.65rem',
+                filter: 'brightness(0) invert(1) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5))',
+              }}
+            />
+            <h1 className="home-hero-title">
+              Lakshmi Machine Works - Land Management System
+            </h1>
+            <p className="home-hero-subtitle">
+              Spatial Parcel Registry &amp; GIS Analytics Portal
+            </p>
+          </div>
+        )}
 
         {!user ? (
           /* Mandatory Login Card */

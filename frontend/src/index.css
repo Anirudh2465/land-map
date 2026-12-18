@@ -790,21 +790,35 @@ input, select, textarea { font: inherit; }
   transform: scale(1.03);
 }
 
-.home-hero-band {
+.home-page-container.login-mode .home-bg-layer {
+  filter: blur(7px) brightness(0.5) saturate(1.15);
+}
+
+.home-page-container.login-mode .home-bg-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 24, 68, 0.68) 0%, rgba(10, 45, 122, 0.58) 55%, rgba(6, 20, 56, 0.78) 100%);
+}
+
+/* LMW Industrial Royal Blue Band (Login Page Only) */
+.lmw-login-band {
   position: relative;
   z-index: 1;
   width: 100%;
   background:
-    radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.28), transparent 45%),
-    radial-gradient(circle at 85% 80%, rgba(45, 212, 191, 0.25), transparent 45%),
-    linear-gradient(135deg, #0f296b 0%, #1d4ed8 48%, #0284c7 82%, #0d9488 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.45);
-  padding: 1.75rem 1.5rem 1.9rem;
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 0%, rgba(96, 165, 250, 0.25), transparent 65%),
+    linear-gradient(135deg, #061844 0%, #0a2d7a 46%, #1348b8 78%, #092666 100%);
+  background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%;
+  border-bottom: 3px solid #60a5fa;
+  box-shadow: 0 12px 32px -8px rgba(6, 24, 68, 0.55);
+  padding: 2rem 1.5rem 2.15rem;
 }
 
-.home-hero-band-inner {
-  max-width: 1180px;
+.lmw-login-band-inner {
+  max-width: 1240px;
   margin: 0 auto;
   text-align: center;
   display: flex;
@@ -812,11 +826,83 @@ input, select, textarea { font: inherit; }
   align-items: center;
 }
 
-.home-hero-logo {
-  height: 68px;
+.lmw-login-logo {
+  height: 80px;
   width: auto;
-  margin-bottom: 0.65rem;
-  filter: brightness(0) invert(1) drop-shadow(0 3px 12px rgba(0, 0, 0, 0.35));
+  margin-bottom: 0.75rem;
+  filter: brightness(0) invert(1) drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45));
+}
+
+.lmw-login-title {
+  color: #ffffff;
+  font-size: clamp(1.3rem, 2.65vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+  white-space: nowrap;
+  text-shadow: 0 3px 14px rgba(4, 15, 45, 0.5);
+  margin: 0 0 0.5rem;
+}
+
+.lmw-login-subtitle {
+  color: #dbeafe;
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.35px;
+  text-shadow: 0 1px 6px rgba(4, 15, 45, 0.4);
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .lmw-login-title {
+    white-space: normal;
+    font-size: 1.45rem;
+  }
+}
+
+.home-page-container.login-mode .home-content-wrapper {
+  justify-content: center;
+  padding-top: 2.25rem;
+  padding-bottom: 2.75rem;
+}
+
+.home-page-container.login-mode .glass-login-card {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(147, 197, 253, 0.45);
+  box-shadow: 0 25px 55px -12px rgba(6, 24, 68, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.85);
+}
+
+.home-page-container.login-mode .glass-login-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #0a2d7a 0%, #2563eb 50%, #0a2d7a 100%);
+}
+
+.home-page-container.login-mode .glass-card-badge {
+  color: #0a2d7a;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.home-page-container.login-mode .glass-input:focus {
+  border-color: #1d4ed8 !important;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.16) !important;
+}
+
+.home-page-container.login-mode .glass-btn-primary {
+  background: linear-gradient(135deg, #0a2d7a 0%, #1d4ed8 100%);
+  border-color: #0a2d7a;
+  box-shadow: 0 6px 18px rgba(10, 45, 122, 0.35);
+}
+
+.home-page-container.login-mode .glass-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #082463 0%, #1e40af 100%);
+  border-color: #082463;
 }
 
 .home-content-wrapper {
@@ -826,8 +912,8 @@ input, select, textarea { font: inherit; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding: 2rem 1.5rem 2.75rem;
+  justify-content: center;
+  padding: 2.5rem 1.5rem;
   max-width: 1100px;
   margin: 0 auto;
   width: 100%;
@@ -840,8 +926,8 @@ input, select, textarea { font: inherit; }
   letter-spacing: -0.02em;
   line-height: 1.2;
   white-space: nowrap;
-  text-shadow: 0 2px 12px rgba(15, 23, 42, 0.35);
-  margin: 0 0 0.45rem;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  margin: 0 0 0.4rem;
 }
 
 @media (max-width: 720px) {
@@ -852,11 +938,11 @@ input, select, textarea { font: inherit; }
 }
 
 .home-hero-subtitle {
-  color: rgba(240, 249, 255, 0.92);
-  font-size: 1.02rem;
-  font-weight: 500;
-  letter-spacing: 0.25px;
-  text-shadow: 0 1px 6px rgba(15, 23, 42, 0.3);
+  color: #94a3b8;
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   margin: 0;
 }
 
