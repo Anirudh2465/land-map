@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { login, getMe } from '../api/auth'
 import { getCountries, getChildren } from '../api/geo'
 import Header from '../components/Header'
+import LmwLoginHero from '../components/LmwLoginHero'
 import { MapPin, ExternalLink } from 'lucide-react'
 
 function formatAcres(val) {
@@ -173,47 +174,10 @@ export default function HomePage() {
       <Header />
 
       {/* LMW Branded Top Band (Login Page Only) */}
-      {!user && (
-        <section className="lmw-login-band">
-          <div className="lmw-login-band-inner">
-            <img
-              src="/logo.png"
-              alt="LMW Logo"
-              className="lmw-login-logo"
-            />
-            <h1 className="lmw-login-title">
-              Lakshmi Machine Works - Land Management System
-            </h1>
-            <p className="lmw-login-subtitle">
-              Spatial Parcel Registry &amp; GIS Analytics Portal
-            </p>
-          </div>
-        </section>
-      )}
+      {!user && <LmwLoginHero />}
 
       {/* Content Area */}
       <div className="home-content-wrapper">
-        {user && (
-          <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
-            <img
-              src="/logo.png"
-              alt="LMS Logo"
-              style={{
-                height: '72px',
-                width: 'auto',
-                marginBottom: '0.65rem',
-                filter: 'brightness(0) invert(1) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5))',
-              }}
-            />
-            <h1 className="home-hero-title">
-              Lakshmi Machine Works - Land Management System
-            </h1>
-            <p className="home-hero-subtitle">
-              Spatial Parcel Registry &amp; GIS Analytics Portal
-            </p>
-          </div>
-        )}
-
         {!user ? (
           /* Mandatory Login Card */
           <div className="glass-login-card">

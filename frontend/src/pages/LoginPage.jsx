@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { login, getMe } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
 import Header from '../components/Header'
+import LmwLoginHero from '../components/LmwLoginHero'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -41,33 +42,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="home-page-container">
+    <div className="home-page-container login-mode">
       {/* Background image layer with blur and darkening */}
       <div className="home-bg-layer" />
 
       {/* Header */}
       <Header />
 
+      {/* LMW Branded Top Band */}
+      <LmwLoginHero />
+
       {/* Content Area */}
       <div className="home-content-wrapper">
-        <div style={{ textAlign: 'center', marginBottom: '2.25rem' }}>
-          <img
-            src="/logo.png"
-            alt="LMS Logo"
-            style={{
-              height: '84px',
-              width: 'auto',
-              marginBottom: '0.85rem',
-              filter: 'brightness(0) invert(1) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5))',
-            }}
-          />
-          <h1 className="home-hero-title">
-            Land Management System
-          </h1>
-          <p className="home-hero-subtitle">
-            Spatial Parcel Registry & GIS Analytics Portal
-          </p>
-        </div>
 
         <div className="glass-login-card">
           <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
