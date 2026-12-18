@@ -36,11 +36,12 @@ import Header from '../components/Header'
 import { Search, ChevronDown, ChevronUp, X, FileText, Download, Eye, ChevronRight, MapPin, Navigation, ArrowLeftRight, Map as MapIcon, Clock, Car, Bike, Footprints, Pin, PinOff, Folder, FolderOpen, Ruler } from 'lucide-react'
 
 // Unit conversion constants
-const AREA_UNITS = ['sqm', 'sqft', 'acres', 'hectares']
+const AREA_UNITS = ['acres', 'cents', 'sqm', 'sqft', 'hectares']
 const UNIT_CONVERSION = {
   sqm: 1,
   sqft: 10.7639104,
-  acres: 0.000247105,
+  acres: 0.000247105381,
+  cents: 0.0247105381,
   hectares: 0.0001
 }
 
@@ -1698,7 +1699,7 @@ export default function MapPage() {
       // Lightweight pin marker for zoomed-out / clustered view
       const acresStr = convertAreaValue(plot.area_value, plot.area_unit || 'sqm', 'acres')
       const pinMarker = L.marker(centerPos, { icon: pinIcon })
-      const tooltipText = `${plot.property_name || plot.plot_number || 'Parcel'} (${acresStr} Acres)`
+      const tooltipText = `${plot.plot_number || 'Parcel'} — ${acresStr} Acres`
       pinMarker.bindTooltip(tooltipText, { direction: 'top', offset: [0, -26] })
       pinMarker.on('click', (e) => {
         if (e) L.DomEvent.stopPropagation(e)
@@ -1711,8 +1712,8 @@ export default function MapPage() {
         icon: L.divIcon({
           className: '',
           html: `<div class="parcel-label" data-plotid="${plot.id}">
-                   <span class="parcel-id">${plot.property_name || 'Unnamed Parcel'}</span>
-                   <span class="parcel-name">${acresStr} Acres</span>
+                   <span class="parcel-id">${acresStr} Acres</span>
+                   <span class="parcel-name">${plot.plot_number || ''}</span>
                  </div>`,
           iconSize: [160, 40],
           iconAnchor: [80, 20],
@@ -2128,10 +2129,11 @@ export default function MapPage() {
     const q = searchQuery.toLowerCase().trim()
     const pNum = (plot.plot_number || '').toLowerCase()
     const pName = (plot.property_name || '').toLowerCase()
+    const pArea = `${convertAreaValue(plot.area_value, plot.area_unit || 'sqm', 'acres')} acres`.toLowerCase()
     const pLoc = (plot.location_name || '').toLowerCase()
     const pLandmark = (plot.landmark || '').toLowerCase()
     const pOwner = (plot.owner_name || '').toLowerCase()
-    return pNum.includes(q) || pName.includes(q) || pLoc.includes(q) || pLandmark.includes(q) || pOwner.includes(q)
+    return pNum.includes(q) || pName.includes(q) || pArea.includes(q) || pLoc.includes(q) || pLandmark.includes(q) || pOwner.includes(q)
   })
 
   // ── Render ────────────────────────────────────────────────────────────
@@ -2157,7 +2159,7 @@ export default function MapPage() {
               <input
                 type="text"
                 className="search-input"
-                placeholder="Search parcel ID or name..."
+                placeholder="Search parcel ID or area..."
                 value={searchQuery}
                 onChange={e => {
                   setSearchQuery(e.target.value)
@@ -2195,9 +2197,11 @@ export default function MapPage() {
                           handleSelectPlotFromList(plot)
                         }}
                       >
-                        <div className="search-item-id">{plot.property_name || 'Unnamed Parcel'}</div>
-                        <div className="search-item-name">
+                        <div className="search-item-id">
                           {convertAreaValue(plot.area_value, plot.area_unit || 'sqm', 'acres')} Acres
+                        </div>
+                        <div className="search-item-name">
+                          {plot.plot_number || 'Parcel'}
                         </div>
                       </div>
                     )
@@ -2330,10 +2334,10 @@ export default function MapPage() {
             >
               <div>
                 <div style={{ fontWeight: '700', fontSize: '1.15rem', letterSpacing: '-0.01em', lineHeight: '1.25' }}>
-                  {selectedPlot.property_name || 'Unnamed Parcel'}
+                  {convertAreaValue(selectedPlot.area_value, selectedPlot.area_unit || 'sqm', 'acres')} Acres
                 </div>
                 <div style={{ fontSize: '0.85rem', opacity: 0.92, marginTop: '4px', fontWeight: '600', color: '#eff6ff' }}>
-                  {convertAreaValue(selectedPlot.area_value, selectedPlot.area_unit || 'sqm', 'acres')} Acres
+                  {selectedPlot.plot_number || 'Parcel'}
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

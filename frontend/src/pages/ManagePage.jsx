@@ -57,12 +57,13 @@ const DOC_TITLES = {
   SHAPEFILE: 'Shapefile'
 }
 
-const AREA_UNITS = ['sqm', 'sqft', 'acres', 'hectares']
+const AREA_UNITS = ['acres', 'cents', 'sqm', 'sqft', 'hectares']
 
 const UNIT_CONVERSION = {
   sqm: 1,
   sqft: 10.7639104,
-  acres: 0.000247105,
+  acres: 0.000247105381,
+  cents: 0.0247105381,
   hectares: 0.0001
 }
 
@@ -71,6 +72,25 @@ function convertArea(val, fromUnit, toUnit) {
   const numInSqm = parseFloat(val) / (UNIT_CONVERSION[fromUnit] || 1)
   const converted = numInSqm * (UNIT_CONVERSION[toUnit] || 1)
   return Number.isInteger(converted) ? converted.toString() : parseFloat(converted.toFixed(4)).toString()
+}
+
+function parseAreaInput(rawText, fallbackUnit = 'acres') {
+  if (rawText === null || rawText === undefined) return null
+  const str = String(rawText).trim()
+  if (!str) return null
+  const numMatch = str.match(/^\s*([+-]?\d+(?:\.\d+)?)\s*(.*)$/)
+  if (!numMatch) return null
+  const value = parseFloat(numMatch[1])
+  if (isNaN(value) || value < 0) return null
+  const suffix = (numMatch[2] || '').trim().toLowerCase().replace(/\./g, '')
+  let unit = fallbackUnit || 'acres'
+  if (/^(acre|acres|ac)$/.test(suffix)) unit = 'acres'
+  else if (/^(cent|cents)$/.test(suffix)) unit = 'cents'
+  else if (/^(sqm|sq m|m2)$/.test(suffix)) unit = 'sqm'
+  else if (/^(sqft|sq ft|ft2)$/.test(suffix)) unit = 'sqft'
+  else if (/^(ha|hectare|hectares)$/.test(suffix)) unit = 'hectares'
+  else if (suffix !== '') return null
+  return { value, unit }
 }
 
 function FileField({ label, name, accept, onChange, files }) {
@@ -401,14 +421,11 @@ export default function ManagePage() {
     setFormError('')
     try {
       const data = await extractKml(file)
-      const currentUnit = spatialData.unit || 'sqm'
-      const convertedArea = convertArea(data.area_sqm, 'sqm', currentUnit)
-      setSpatialData({
+      setSpatialData(prev => ({
+        ...prev,
         lat: data.lat !== undefined && data.lat !== null ? data.lat.toString() : '',
         lon: data.lon !== undefined && data.lon !== null ? data.lon.toString() : '',
-        area: convertedArea || '',
-        unit: currentUnit
-      })
+      }))
     } catch (err) {
       console.error('Failed to extract KML spatial data:', err)
       const errMsg = err.response?.data?.detail || 'Failed to extract KML coordinates and boundaries.'
@@ -419,8 +436,9 @@ export default function ManagePage() {
   }
 
   function handleUnitChange(newUnit) {
-    if (spatialData.area) {
-      const converted = convertArea(spatialData.area, spatialData.unit, newUnit)
+    const parsed = parseAreaInput(spatialData.area, spatialData.unit)
+    if (parsed) {
+      const converted = convertArea(parsed.value, parsed.unit, newUnit)
       setSpatialData(s => ({ ...s, area: converted, unit: newUnit }))
     } else {
       setSpatialData(s => ({ ...s, unit: newUnit }))
@@ -460,9 +478,14 @@ export default function ManagePage() {
   async function handleEditPlot(plot) {
     resetForm()
     setEditingPlotId(plot.id)
+    const rawUnit = (plot.area_unit || 'acres').toLowerCase()
+    const displayUnit = rawUnit === 'sqm' ? 'acres' : (AREA_UNITS.includes(rawUnit) ? rawUnit : 'acres')
+    const displayArea = plot.area_value !== undefined && plot.area_value !== null
+      ? convertArea(plot.area_value, plot.area_unit || 'sqm', displayUnit)
+      : ''
     setForm({
       land_id: plot.plot_number || '',
-      land_name: plot.property_name || '',
+      land_name: displayArea ? `${displayArea} ${displayUnit === 'acres' ? 'Acres' : displayUnit}` : '',
       landmark: plot.landmark || '',
       plot_type: plot.plot_type || '',
       address: plot.address || '',
@@ -472,10 +495,8 @@ export default function ManagePage() {
     setSpatialData({
       lat: plot.lat !== undefined && plot.lat !== null ? plot.lat.toString() : '',
       lon: plot.lon !== undefined && plot.lon !== null ? plot.lon.toString() : '',
-      area: plot.area_value !== undefined && plot.area_value !== null
-        ? convertArea(plot.area_value, plot.area_unit || 'sqm', 'acres')
-        : '',
-      unit: 'acres'
+      area: displayArea,
+      unit: displayUnit
     })
     setExistingDocs(plot.documents || [])
     setShowForm(true)
@@ -513,14 +534,21 @@ export default function ManagePage() {
       return
     }
 
+    const parsedArea = parseAreaInput(spatialData.area, spatialData.unit)
+    if (!parsedArea) {
+      setFormError('Please enter a valid manual area (e.g. 1.06 or 1.06 Acres).')
+      return
+    }
+
     setSubmitting(true)
     try {
       const fd = new FormData()
       if (!editingPlotId) {
         fd.append('district_id', selectedVillage.id)
       }
+      const acresDisplay = convertArea(parsedArea.value, parsedArea.unit, 'acres')
       fd.append('land_id', form.land_id.trim())
-      fd.append('land_name', form.land_name.trim())
+      fd.append('land_name', `${acresDisplay} Acres`)
       if (form.landmark.trim()) fd.append('landmark', form.landmark.trim())
       if (form.plot_type.trim()) fd.append('plot_type', form.plot_type.trim())
       if (form.address.trim()) fd.append('address', form.address.trim())
@@ -529,8 +557,8 @@ export default function ManagePage() {
       
       if (spatialData.lat) fd.append('lat', spatialData.lat)
       if (spatialData.lon) fd.append('lon', spatialData.lon)
-      if (spatialData.area) fd.append('area_value', spatialData.area)
-      if (spatialData.unit) fd.append('area_unit', spatialData.unit)
+      fd.append('area_value', String(parsedArea.value))
+      fd.append('area_unit', parsedArea.unit)
 
       if (kmlFile) fd.append('kml_file', kmlFile)
       if (fmbFile) fmbFile.forEach(f => fd.append('fmb_file', f))
@@ -1212,7 +1240,6 @@ export default function ManagePage() {
               <thead>
                 <tr style={{ background: '#f8fafc', borderBottom: '1px solid var(--color-border)' }}>
                   <th style={{ padding: '0.85rem 1.25rem', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569' }}>Land ID</th>
-                  <th style={{ padding: '0.85rem 1.25rem', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569' }}>Name</th>
                   <th style={{ padding: '0.85rem 1.25rem', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569' }}>Area</th>
                   <th style={{ padding: '0.85rem 1.25rem', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569' }}>Location</th>
                   <th style={{ padding: '0.85rem 1.25rem', fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569' }}>Docs</th>
@@ -1225,8 +1252,7 @@ export default function ManagePage() {
                     <td style={{ padding: '0.9rem 1.25rem' }}>
                       <span className="badge badge-blue" style={{ fontWeight: '600', fontSize: '0.8rem' }}>{plot.plot_number || '—'}</span>
                     </td>
-                    <td style={{ padding: '0.9rem 1.25rem', fontWeight: '600', color: '#0f172a' }}>{plot.property_name || '—'}</td>
-                    <td style={{ padding: '0.9rem 1.25rem', color: '#475569', fontWeight: '500' }}>
+                    <td style={{ padding: '0.9rem 1.25rem', color: '#0f172a', fontWeight: '600' }}>
                       {plot.area_value
                         ? `${Number(convertArea(plot.area_value, plot.area_unit || 'sqm', 'acres')).toLocaleString()} Acres`
                         : '—'}
@@ -1295,8 +1321,30 @@ export default function ManagePage() {
                           <input className="form-input" placeholder="e.g. CB1" value={form.land_id} onChange={e => handleFormChange('land_id', e.target.value)} required />
                         </div>
                         <div className="form-group">
-                          <label className="form-label">Land Name *</label>
-                          <input className="form-input" placeholder="e.g. Ganesh Nagar Plot A" value={form.land_name} onChange={e => handleFormChange('land_name', e.target.value)} required />
+                          <label className="form-label">Area *</label>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              className="form-input"
+                              style={{ flex: 1 }}
+                              placeholder="e.g. 1.06"
+                              value={spatialData.area}
+                              onChange={e => setSpatialData(s => ({ ...s, area: e.target.value }))}
+                              required
+                            />
+                            <select
+                              className="form-input"
+                              style={{ width: '118px', flexShrink: 0, fontWeight: '600' }}
+                              value={spatialData.unit}
+                              onChange={e => handleUnitChange(e.target.value)}
+                              aria-label="Area unit"
+                            >
+                              {AREA_UNITS.map(u => (
+                                <option key={u} value={u}>{u}</option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </div>
                       <div className="form-grid-2">
@@ -1309,22 +1357,9 @@ export default function ManagePage() {
                           <input className="form-input" placeholder="e.g. John Doe" value={form.owner_name} onChange={e => handleFormChange('owner_name', e.target.value)} />
                         </div>
                       </div>
-                      <div className="form-grid-2">
-                        <div className="form-group">
-                          <label className="form-label">Type</label>
-                          <input className="form-input" placeholder="e.g. Plot area with building" value={form.plot_type} onChange={e => handleFormChange('plot_type', e.target.value)} />
-                        </div>
-                        <div className="form-group">
-                          <label className="form-label">Area (Acres)</label>
-                          <input
-                            type="number"
-                            step="any"
-                            className="form-input"
-                            placeholder="e.g. 10.25"
-                            value={spatialData.unit === 'acres' ? spatialData.area : convertArea(spatialData.area, spatialData.unit, 'acres')}
-                            onChange={e => setSpatialData(s => ({ ...s, area: e.target.value, unit: 'acres' }))}
-                          />
-                        </div>
+                      <div className="form-group">
+                        <label className="form-label">Type</label>
+                        <input className="form-input" placeholder="e.g. Plot area with building" value={form.plot_type} onChange={e => handleFormChange('plot_type', e.target.value)} />
                       </div>
                       <div className="form-group">
                         <label className="form-label">Address</label>
@@ -1375,7 +1410,7 @@ export default function ManagePage() {
                               className="btn btn-sm btn-outline"
                               onClick={() => kmlFile && processKmlFile(kmlFile)}
                               disabled={!kmlFile || extractingKml}
-                              title="Refresh calculated values from KML"
+                              title="Refresh coordinates from KML"
                               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                             >
                               <RefreshCw size={14} className={extractingKml ? 'spinner' : ''} />
@@ -1385,7 +1420,7 @@ export default function ManagePage() {
                         </div>
 
                         {/* Lat and Long side-by-side (2 columns) */}
-                        <div className="form-grid-2" style={{ marginBottom: '1rem' }}>
+                        <div className="form-grid-2">
                           <div className="form-group" style={{ margin: 0 }}>
                             <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: '600', color: 'var(--color-text-muted)' }}>
                               Latitude
@@ -1413,34 +1448,6 @@ export default function ManagePage() {
                               onChange={e => setSpatialData(s => ({ ...s, lon: e.target.value }))}
                               disabled={!isEditingSpatial}
                             />
-                          </div>
-                        </div>
-
-                        {/* Area preview below in 1 long line with unit dropdown on the right side */}
-                        <div className="form-group" style={{ margin: 0 }}>
-                          <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: '600', color: 'var(--color-text-muted)' }}>
-                            Area Preview
-                          </label>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
-                            <input
-                              type="number"
-                              step="any"
-                              className="form-input"
-                              style={{ flex: 1 }}
-                              placeholder={extractingKml ? 'Extracting area...' : 'Calculated Area'}
-                              value={spatialData.area}
-                              onChange={e => setSpatialData(s => ({ ...s, area: e.target.value }))}
-                            />
-                            <select
-                              className="form-input"
-                              style={{ width: '130px', flexShrink: 0, fontWeight: '600' }}
-                              value={spatialData.unit}
-                              onChange={e => handleUnitChange(e.target.value)}
-                            >
-                              {AREA_UNITS.map(u => (
-                                <option key={u} value={u}>{u}</option>
-                              ))}
-                            </select>
                           </div>
                         </div>
                       </div>
@@ -1580,7 +1587,9 @@ export default function ManagePage() {
                     <button
                       type="submit"
                       className="btn btn-primary"
-                      disabled={editingPlotId ? (!form.land_id || !form.land_name) : (!form.land_id || !form.land_name || !kmlFile)}
+                      disabled={editingPlotId
+                        ? (!form.land_id.trim() || !parseAreaInput(spatialData.area, spatialData.unit))
+                        : (!form.land_id.trim() || !parseAreaInput(spatialData.area, spatialData.unit) || !kmlFile)}
                     >
                       {editingPlotId ? 'Save Changes' : 'Create Parcel'}
                     </button>

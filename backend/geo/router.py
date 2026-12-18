@@ -98,6 +98,8 @@ def get_plot_count(db: Session, node: GeoNode) -> int:
 _ACRE_FACTORS = {
     "acres": 1.0,
     "acre": 1.0,
+    "cents": 0.01,
+    "cent": 0.01,
     "sqm": 0.000247105381,
     "sqft": 1.0 / 43560.0,
     "hectares": 2.47105381,

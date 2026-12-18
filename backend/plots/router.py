@@ -147,24 +147,17 @@ def get_plot(plot_id: UUID, db: Session = Depends(get_db)):
 @router.post("/extract-kml")
 async def extract_kml(
     kml_file: UploadFile = File(...),
-    db: Session = Depends(get_db)
 ):
-    """Parse KML and return lat, lon, and calculated area in sqm."""
+    """Parse KML and return centroid lat and lon (area is entered manually)."""
     try:
         contents = await kml_file.read()
         parsed = extract_polygon_from_kml(contents)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
-    
-    # Calculate exact area in square meters using PostGIS geography casting
-    from sqlalchemy import text
-    query = text("SELECT ST_Area(ST_GeomFromText(:wkt, 4326)::geography)")
-    result = db.execute(query, {"wkt": parsed["wkt"]}).scalar()
-    
+
     return {
         "lat": parsed["centroid_lat"],
         "lon": parsed["centroid_lon"],
-        "area_sqm": float(result) if result else 0.0
     }
 
 
@@ -173,7 +166,7 @@ async def extract_kml(
 async def create_plot(
     district_id: UUID = Form(...),
     land_id: str = Form(...),
-    land_name: str = Form(...),
+    land_name: Optional[str] = Form(None),
     landmark: Optional[str] = Form(None),
     plot_type: Optional[str] = Form(None),
     address: Optional[str] = Form(None),
@@ -243,16 +236,10 @@ async def create_plot(
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to parse KML: {e}")
 
-    # Calculate exact area in square meters using PostGIS geography casting unless overridden
-    if area_value is None:
-        from sqlalchemy import text
-        query = text("SELECT ST_Area(ST_GeomFromText(:wkt, 4326)::geography)")
-        result = db.execute(query, {"wkt": boundary_wkt}).scalar()
-        final_area_value = float(result) if result else 0.0
-        final_area_unit = "sqm"
-    else:
-        final_area_value = area_value
-        final_area_unit = area_unit or "sqm"
+    # Area is strictly manual input (no KML auto-calculation)
+    final_area_value = float(area_value) if area_value is not None else 0.0
+    final_area_unit = (area_unit or "acres").strip() or "acres"
+    clean_land_name = (land_name or "").strip() or f"{final_area_value:g} {final_area_unit}"
 
     # ── Reverse geocode ───────────────────────────────────────────────────
     location_name = await _reverse_geocode(centroid_lat, centroid_lon)
@@ -272,7 +259,7 @@ async def create_plot(
     plot = Plot(
         id=plot_id,
         geo_node_id=geo_node_id,
-        property_name=land_name,
+        property_name=clean_land_name,
         plot_number=land_id,
         area_value=final_area_value,
         area_unit=final_area_unit,
@@ -339,7 +326,7 @@ async def create_plot(
 async def update_plot(
     plot_id: UUID,
     land_id: str = Form(...),
-    land_name: str = Form(...),
+    land_name: Optional[str] = Form(None),
     landmark: Optional[str] = Form(None),
     plot_type: Optional[str] = Form(None),
     address: Optional[str] = Form(None),
@@ -409,13 +396,6 @@ async def update_plot(
                 plot.lon = centroid_lon
                 plot.source_file_key = kml_key
 
-                if area_value is None:
-                    from sqlalchemy import text
-                    query = text("SELECT ST_Area(ST_GeomFromText(:wkt, 4326)::geography)")
-                    result = db.execute(query, {"wkt": boundary_wkt}).scalar()
-                    plot.area_value = float(result) if result else 0.0
-                    plot.area_unit = "sqm"
-
                 loc_name = await _reverse_geocode(centroid_lat, centroid_lon)
                 if loc_name:
                     plot.location_name = loc_name
@@ -424,7 +404,11 @@ async def update_plot(
 
     # Update basic fields
     plot.plot_number = land_id.strip()
-    plot.property_name = land_name.strip()
+    if land_name is not None and land_name.strip():
+        plot.property_name = land_name.strip()
+    elif area_value is not None:
+        unit_label = (area_unit or plot.area_unit or "acres").strip()
+        plot.property_name = f"{float(area_value):g} {unit_label}"
     plot.landmark = landmark.strip() if landmark else None
     plot.plot_type = plot_type.strip() if plot_type else None
     plot.address = address.strip() if address else None
