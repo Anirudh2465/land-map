@@ -172,26 +172,25 @@ export default function HomePage() {
       {/* Header */}
       <Header />
 
-      {/* Content Area */}
-      <div className="home-content-wrapper">
-        <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
+      {/* Colorful Top Hero Band */}
+      <section className="home-hero-band">
+        <div className="home-hero-band-inner">
           <img
             src="/logo.png"
             alt="LMS Logo"
-            style={{
-              height: '72px',
-              width: 'auto',
-              marginBottom: '0.65rem',
-              filter: 'brightness(0) invert(1) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.5))',
-            }}
+            className="home-hero-logo"
           />
           <h1 className="home-hero-title">
-            Lakshmi Machine Works — LMW LMS
+            Lakshmi Machine Works (LMW) - Land Management System
           </h1>
           <p className="home-hero-subtitle">
             Spatial Parcel Registry &amp; GIS Analytics Portal
           </p>
         </div>
+      </section>
+
+      {/* Content Area */}
+      <div className="home-content-wrapper">
 
         {!user ? (
           /* Mandatory Login Card */

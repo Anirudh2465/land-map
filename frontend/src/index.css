@@ -790,6 +790,35 @@ input, select, textarea { font: inherit; }
   transform: scale(1.03);
 }
 
+.home-hero-band {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.28), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(45, 212, 191, 0.25), transparent 45%),
+    linear-gradient(135deg, #0f296b 0%, #1d4ed8 48%, #0284c7 82%, #0d9488 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.45);
+  padding: 1.75rem 1.5rem 1.9rem;
+}
+
+.home-hero-band-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.home-hero-logo {
+  height: 68px;
+  width: auto;
+  margin-bottom: 0.65rem;
+  filter: brightness(0) invert(1) drop-shadow(0 3px 12px rgba(0, 0, 0, 0.35));
+}
+
 .home-content-wrapper {
   position: relative;
   z-index: 1;
@@ -797,8 +826,8 @@ input, select, textarea { font: inherit; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 2.5rem 1.5rem;
+  justify-content: flex-start;
+  padding: 2rem 1.5rem 2.75rem;
   max-width: 1100px;
   margin: 0 auto;
   width: 100%;
@@ -806,19 +835,29 @@ input, select, textarea { font: inherit; }
 
 .home-hero-title {
   color: #ffffff;
-  font-size: 2.3rem;
+  font-size: clamp(1.15rem, 2.3vw, 2rem);
   font-weight: 800;
-  letter-spacing: -0.5px;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-  margin-bottom: 0.4rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 2px 12px rgba(15, 23, 42, 0.35);
+  margin: 0 0 0.45rem;
+}
+
+@media (max-width: 720px) {
+  .home-hero-title {
+    white-space: normal;
+    font-size: 1.35rem;
+  }
 }
 
 .home-hero-subtitle {
-  color: #94a3b8;
-  font-size: 1.05rem;
-  font-weight: 400;
-  letter-spacing: 0.2px;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  color: rgba(240, 249, 255, 0.92);
+  font-size: 1.02rem;
+  font-weight: 500;
+  letter-spacing: 0.25px;
+  text-shadow: 0 1px 6px rgba(15, 23, 42, 0.3);
+  margin: 0;
 }
 
 /* Professional Light Glass Login Card */
